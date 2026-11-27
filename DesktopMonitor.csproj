@@ -16,6 +16,8 @@
     <AssemblyTitle>Desktop Monitor</AssemblyTitle>
     <!-- icona dell'eseguibile (Esplora risorse, barra delle applicazioni); si rigenera con tools\make-icon.ps1 -->
     <ApplicationIcon>assets\DesktopMonitor.ico</ApplicationIcon>
+    <!-- non scrive nell'eseguibile il percorso della cartella del progetto (es. C:\Users\<nome>\...) -->
+    <PathMap>$(MSBuildProjectDirectory)=.</PathMap>
   </PropertyGroup>
 
   <ItemGroup>
