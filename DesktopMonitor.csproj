@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- WPF serve solo per UIAutomationClient (lettura degli ID monitor da "mstsc /l") -->
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AssemblyName>Desktop Monitor</AssemblyName>
+    <RootNamespace>DesktopMonitor</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>Desktop Monitor</Product>
+    <AssemblyTitle>Desktop Monitor</AssemblyTitle>
+    <!-- icona dell'eseguibile (Esplora risorse, barra delle applicazioni); si rigenera con tools\make-icon.ps1 -->
+    <ApplicationIcon>assets\DesktopMonitor.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="assets\DesktopMonitor.ico" LogicalName="DesktopMonitor.ico" />
+  </ItemGroup>
+
+</Project>
