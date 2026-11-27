@@ -12,6 +12,10 @@
 ![UI](https://img.shields.io/badge/UI-WinForms-555)
 [![Licenza](https://img.shields.io/badge/licenza-MIT-green)](LICENSE)
 
+<br>
+
+<img src="assets/screenshot.png" alt="Finestra principale di Desktop Monitor: elenco delle connessioni, impostazioni della connessione e scelta dei monitor" width="860">
+
 </div>
 
 ---
