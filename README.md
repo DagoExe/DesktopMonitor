@@ -10,6 +10,7 @@
 ![Piattaforma](https://img.shields.io/badge/piattaforma-Windows%2010%20%7C%2011-0078D4)
 ![.NET](https://img.shields.io/badge/.NET-9.0-512BD4)
 ![UI](https://img.shields.io/badge/UI-WinForms-555)
+[![Licenza](https://img.shields.io/badge/licenza-MIT-green)](LICENSE)
 
 </div>
 
@@ -32,6 +33,7 @@
 - [Compilazione dai sorgenti](#compilazione-dai-sorgenti)
 - [Struttura del progetto](#struttura-del-progetto)
 - [Risoluzione dei problemi](#risoluzione-dei-problemi)
+- [Licenza](#licenza)
 
 ---
 
@@ -293,3 +295,7 @@ Per il server scelto non c'è una password salvata: inserirla con **Password VPN
 
 **L'avviso "This Connection is Untrusted" non viene più confermato da solo.**
 Il certificato del server VPN è cambiato. Verificare che il cambio sia atteso, confermare a mano una volta: il nuovo certificato verrà memorizzato.
+
+## Licenza
+
+Distribuito con licenza [MIT](LICENSE). © 2026 Claudio D'Agosta.
