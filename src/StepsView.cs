@@ -27,7 +27,7 @@ public sealed class StepsView : ThemedControl
     private readonly ToolTip _tip = new() { InitialDelay = 250, AutoPopDelay = 30000, ReshowDelay = 100 };
     private int _tipIndex = -1;
 
-    private const int Side = 24, TopRow = 12, NodeY = 62, R = 10;
+    private const int Side = 24, TopRow = 10, NodeY = 54, R = 10;
 
     /// <summary>"Annulla" durante la connessione, "Chiudi" alla fine.</summary>
     public readonly ModernButton ActionButton = new("Annulla", ButtonKind.Secondary) { Height = 30 };
@@ -36,7 +36,7 @@ public sealed class StepsView : ThemedControl
 
     public StepsView()
     {
-        Height = 128;
+        Height = 108;
         Controls.Add(ActionButton);
         Controls.Add(RetryButton);
         ClockTicker.Tick += OnTick;
@@ -181,7 +181,7 @@ public sealed class StepsView : ThemedControl
             if (s.Elapsed is { } d && s.State is not (StepState.Pending or StepState.Skipped) && d.TotalSeconds >= 1)
                 title += "  ·  " + Short(d);
             Color titleColor = s.State is StepState.Pending or StepState.Skipped ? p.Muted : p.Text;
-            var tr = new Rectangle((int)(cx - seg / 2) + 4, NodeY + R + 8, (int)seg - 8, 20);
+            var tr = new Rectangle((int)(cx - seg / 2) + 4, NodeY + R + 5, (int)seg - 8, 19);
             TextRenderer.DrawText(g, title, Theme.ButtonFont, tr, titleColor,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
@@ -192,7 +192,7 @@ public sealed class StepsView : ThemedControl
                 StepState.Warning or StepState.Cancelled => Theme.Warn,
                 _ => p.Muted,
             };
-            var dr = new Rectangle(tr.X, tr.Bottom, tr.Width, 18);
+            var dr = new Rectangle(tr.X, tr.Bottom - 1, tr.Width, 18);
             TextRenderer.DrawText(g, detail, Theme.Small, dr, detailColor,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
         }

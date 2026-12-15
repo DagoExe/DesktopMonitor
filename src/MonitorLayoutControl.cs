@@ -95,7 +95,8 @@ public class MonitorLayoutControl : ThemedControl
         }
 
         var union = _monitors.Select(m => m.Bounds).Aggregate(Rectangle.Union);
-        float padX = 36, padY = 30;
+        // margine verticale ridotto quando la mappa è bassa (es. con il pannello dei passi aperto)
+        float padX = 36, padY = Math.Clamp(Height * 0.15f, 18f, 30f);
         float scale = Math.Min((Width - 2 * padX) / union.Width, (Height - 2 * padY) / union.Height);
         float offX = (Width - union.Width * scale) / 2f;
         float offY = (Height - union.Height * scale) / 2f;

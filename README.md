@@ -14,7 +14,7 @@
 
 <br>
 
-<img src="assets/screenshot.png" alt="Finestra principale di Desktop Monitor: elenco delle connessioni, impostazioni della connessione e scelta dei monitor" width="860">
+<img src="assets/screenshot.png" alt="Finestra principale di Desktop Monitor: elenco delle connessioni, impostazioni della connessione, scelta dei monitor e pannello dei passi durante una connessione" width="860">
 
 </div>
 

@@ -31,7 +31,7 @@ public partial class MainForm : Form
     private readonly InputField _winH = new(numeric: true) { Width = 78, Margin = new Padding(0) };
     private readonly FlowLayoutPanel _winSize = new() { AutoSize = true, WrapContents = false, Margin = new Padding(16, 0, 0, 0) };
     private readonly ToggleChip _winFull = new("Schermo intero") { Margin = new Padding(16, 4, 0, 0) };
-    private readonly MonitorLayoutControl _layout = new() { Dock = DockStyle.Fill, MinimumSize = new Size(300, 150), Margin = new Padding(0, 4, 0, 4) };
+    private readonly MonitorLayoutControl _layout = new() { Dock = DockStyle.Fill, MinimumSize = new Size(300, 60), Margin = new Padding(0, 4, 0, 4) };
     private readonly Label _hint = new() { Dock = DockStyle.Fill, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label _warn = new() { Dock = DockStyle.Fill, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft };
     private readonly ModernButton _connect = new("Connetti", ButtonKind.Primary, GPlay) { Height = 42, AutoWidth = false, Width = 160 };
@@ -283,6 +283,13 @@ public partial class MainForm : Form
         modeRow.Controls.Add(_winSize);
         Row(modeRow);
         Row(_hint, SizeType.Absolute, 34);
+        // con il pannello dei passi aperto lo spazio serve alla mappa dei monitor: l'aiuto si nasconde
+        var hintRow = grid.RowStyles[grid.RowStyles.Count - 1];
+        _steps.VisibleChanged += (_, _) =>
+        {
+            hintRow.Height = _steps.Visible ? 0 : 34;
+            _hint.Visible = !_steps.Visible;
+        };
         Row(_layout, SizeType.Percent, 100);
         Row(_warn, SizeType.Absolute, 28);
 
