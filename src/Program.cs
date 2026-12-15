@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace DesktopMonitor;
@@ -21,6 +22,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         try { SetCurrentProcessExplicitAppUserModelID(AppId); } catch { }
+        InstallErrorHandlers();
         ApplicationConfiguration.Initialize();
 
         // Uso da riga di comando (collegamenti sul desktop):
@@ -40,27 +42,54 @@ internal static class Program
         return 0;
     }
 
+    /// <summary>
+    /// Ultima rete di sicurezza: un errore non previsto viene scritto nel registro e spiegato, invece di chiudere
+    /// l'app senza dire nulla.
+    /// </summary>
+    private static void InstallErrorHandlers()
+    {
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) =>
+            ErrorDialog.Show(Form.ActiveForm, "Errore imprevisto", e.Exception,
+                "L'operazione non è stata completata; l'app resta aperta.");
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            var ex = e.ExceptionObject as Exception ?? new Exception(e.ExceptionObject?.ToString());
+            ErrorLog.Write("Errore non gestito" + (e.IsTerminating ? " (l'app viene chiusa)" : ""), ex);
+            if (e.IsTerminating)
+                MessageBox.Show("Desktop Monitor si è chiuso per un errore imprevisto:\n" + ex.Message +
+                                "\n\nI dettagli sono in " + ErrorLog.FilePath, "Desktop Monitor",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            ErrorLog.Write("Errore in un'attività in background", e.Exception);
+            e.SetObserved();
+        };
+    }
+
     private static int ConnectFromCommandLine(string key)
     {
-        try
-        {
-            var store = ConnectionStore.Load();
-            Theme.Set(store.Dial);
-            var conn = store.Connections.FirstOrDefault(c => c.Id.Equals(key, StringComparison.OrdinalIgnoreCase))
-                    ?? store.Connections.FirstOrDefault(c => c.Name.Equals(key, StringComparison.OrdinalIgnoreCase));
-            if (conn == null)
-            {
-                ThemedDialog.Info(null, "Desktop Monitor", $"Connessione \"{key}\" non trovata.");
-                return 1;
-            }
-            var monitors = MonitorDetector.Detect();
-            Launcher.Connect(store, conn, monitors.Monitors);
-            return 0;
-        }
+        ConnectionStore store;
+        try { store = ConnectionStore.Load(); }
         catch (Exception ex)
         {
-            ThemedDialog.Info(null, "Desktop Monitor", ex.Message);
+            ErrorDialog.Show(null, "Connessioni non lette", ex, "Impossibile leggere %APPDATA%\\DesktopMonitor\\connections.json.");
             return 1;
         }
+        Theme.Set(store.Dial);
+        var conn = store.Connections.FirstOrDefault(c => c.Id.Equals(key, StringComparison.OrdinalIgnoreCase))
+                ?? store.Connections.FirstOrDefault(c => c.Name.Equals(key, StringComparison.OrdinalIgnoreCase));
+        if (conn == null)
+        {
+            ErrorDialog.ShowInfo(null, "Connessione non trovata", new ErrorInfo(
+                $"La connessione \"{key}\" non esiste più.",
+                "Se l'hai rinominata o eliminata, ricrea il collegamento sul desktop dall'app."));
+            return 1;
+        }
+        // finestrella con i passi: si chiude da sola quando la sessione è avviata
+        using var window = new ConnectWindow(store, conn);
+        Application.Run(window);
+        return window.ExitCode;
     }
 }

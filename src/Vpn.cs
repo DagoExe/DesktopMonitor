@@ -109,7 +109,7 @@ public static class Vpn
         return (h, port);
     }
 
-    private static IPAddress? Resolve(string host)
+    public static IPAddress? Resolve(string host)
     {
         if (IPAddress.TryParse(host, out var ip)) return ip;
         try
@@ -123,10 +123,18 @@ public static class Vpn
     }
 
     /// <summary>Scheda di rete che Windows userebbe ora per raggiungere il computer (null se il nome non si risolve).</summary>
-    public static NetworkInterface? RouteInterface(string rawHost)
+    public static NetworkInterface? RouteInterface(string rawHost) => Route(rawHost).adapter;
+
+    /// <summary>Indirizzo del computer e scheda di rete da cui passerebbe il traffico (null dove non determinabili).</summary>
+    public static (IPAddress? ip, NetworkInterface? adapter) Route(string rawHost)
     {
         var ip = Resolve(SplitHost(rawHost).host);
-        if (ip == null) return null;
+        if (ip == null) return (null, null);
+        return (ip, InterfaceFor(ip));
+    }
+
+    private static NetworkInterface? InterfaceFor(IPAddress ip)
+    {
         // sockaddr_in (16 byte) o sockaddr_in6 (28 byte), con la famiglia nei primi due byte
         var bytes = new byte[ip.AddressFamily == AddressFamily.InterNetworkV6 ? 28 : 16];
         if (ip.AddressFamily == AddressFamily.InterNetwork)
@@ -208,12 +216,19 @@ public static class Vpn
     public static string? Detect(string host)
     {
         if (string.IsNullOrWhiteSpace(host) || RouteInterface(host) is not { } ni) return null;
+        return KnownVpn(ni);
+    }
+
+    /// <summary>VPN nota a cui appartiene la scheda di rete, oppure null.</summary>
+    public static string? KnownVpn(NetworkInterface ni)
+    {
         foreach (var key in new[] { Zyxel, Tailscale }.Concat(WindowsVpnProfiles().Select(n => RasPrefix + n)))
             if (Matches(key, ni)) return key;
         return null;
     }
 
-    private static bool PortOpen(string rawHost, int timeoutMs)
+    /// <summary>True se il computer accetta connessioni sulla porta di Desktop remoto entro il tempo indicato.</summary>
+    public static bool PortOpen(string rawHost, int timeoutMs)
     {
         var (host, port) = SplitHost(rawHost);
         try
@@ -228,14 +243,21 @@ public static class Vpn
 
     /// <summary>
     /// Se il computer non è raggiungibile attraverso la VPN indicata, la avvia e aspetta che sia attiva.
+    /// Restituisce true se la VPN è stata avviata ora, false se era già attiva.
     /// </summary>
     /// <param name="trustedCertificate">Certificato del server VPN già accettato dall'utente (Zyxel), oppure null.</param>
     /// <param name="rememberCertificate">Chiamato quando l'utente accetta a mano un certificato e la VPN si attiva.</param>
-    public static void EnsureConnected(string key, string host, Action<string>? progress, CancellationToken ct,
+    public static bool EnsureConnected(string key, string host, Action<string>? progress, CancellationToken ct,
         string? vpnServer = null, string? trustedCertificate = null, Action<string>? rememberCertificate = null)
     {
-        if (key == None || IsUp(key, host)) return;
+        if (key == None || IsUp(key, host)) return false;
         string label = Label(key);
+        if (key == Zyxel && !File.Exists(ZyxelExe))
+            throw new ConnectException("Zyxel SecuExtender non è installato su questo computer.",
+                "Installa SecuExtender oppure scegli un'altra VPN nella connessione.");
+        if (key == Tailscale && !File.Exists(TailscaleExe))
+            throw new ConnectException("Tailscale non è installato su questo computer.",
+                "Installa Tailscale oppure scegli un'altra VPN nella connessione.");
         progress?.Invoke($"{host} non passa dalla VPN {label}: avvio della VPN…");
 
         bool rehideZyxel = false;
@@ -245,7 +267,11 @@ public static class Vpn
                 rehideZyxel = ZyxelClient.Start(vpnServer, progress, ct);
                 break;
             case Tailscale:
-                RunHidden(TailscaleExe, "up", 30000);
+                progress?.Invoke("Esecuzione di \"tailscale up\"…");
+                int code = RunHidden(TailscaleExe, "up", 30000);
+                if (code != 0) progress?.Invoke(code < 0
+                    ? "\"tailscale up\" non ha risposto entro 30 secondi: attendo comunque la VPN…"
+                    : $"\"tailscale up\" ha restituito il codice {code}: attendo comunque la VPN…");
                 break;
             default:
                 if (key.StartsWith(RasPrefix)) StartWindowsVpn(key[RasPrefix.Length..], progress);
@@ -259,8 +285,18 @@ public static class Vpn
         {
             ct.ThrowIfCancellationRequested();
             if (sw.Elapsed > Timeout)
-                throw new InvalidOperationException(
-                    $"La VPN {label} non risulta attiva dopo {Timeout.TotalMinutes:0} minuti: {host} non è raggiungibile.");
+            {
+                bool adapterUp = AdapterUp(key);
+                throw new ConnectException(
+                    adapterUp
+                        ? $"La VPN {label} è attiva, ma il traffico verso {host} non passa da lì (dopo {Timeout.TotalMinutes:0} minuti)."
+                        : $"La VPN {label} non risulta attiva dopo {Timeout.TotalMinutes:0} minuti: {host} non è raggiungibile.",
+                    adapterUp
+                        ? "Probabilmente la rete di casa usa gli stessi indirizzi di quella remota e a casa esiste un dispositivo con lo stesso indirizzo: l'app si ferma per non aprire la sessione sul computer sbagliato. Cambia gli indirizzi della rete di casa o usa il nome del computer."
+                        : key == Zyxel
+                            ? "Controlla la finestra di SecuExtender: password, server e certificato. Poi premi Riprova."
+                            : "Controlla che la VPN si colleghi (credenziali, rete), poi premi Riprova.");
+            }
             if (key == Zyxel)
             {
                 var (check, cert) = ZyxelClient.HandleCertificatePrompt(trustedCertificate);
@@ -290,6 +326,7 @@ public static class Vpn
         while (wait.ElapsedMilliseconds < 20000 && !PortOpen(host, 1500)) ct.ThrowIfCancellationRequested();
 
         if (rehideZyxel) ZyxelClient.Hide();
+        return true;
     }
 
     private static int RunHidden(string exe, string args, int timeoutMs)
@@ -557,7 +594,8 @@ public static class ZyxelClient
         {
             ct.ThrowIfCancellationRequested();
             if (sw.ElapsedMilliseconds > 20000)
-                throw new InvalidOperationException("La finestra di Zyxel SecuExtender non è comparsa.");
+                throw new ConnectException("La finestra di Zyxel SecuExtender non è comparsa entro 20 secondi.",
+                    "Apri SecuExtender dall'area di notifica, controlla che funzioni e premi Riprova.");
             Thread.Sleep(300);
         }
 

@@ -11,7 +11,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>Desktop Monitor</AssemblyName>
     <RootNamespace>DesktopMonitor</RootNamespace>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <Product>Desktop Monitor</Product>
     <AssemblyTitle>Desktop Monitor</AssemblyTitle>
     <!-- icona dell'eseguibile (Esplora risorse, barra delle applicazioni); si rigenera con tools\make-icon.ps1 -->

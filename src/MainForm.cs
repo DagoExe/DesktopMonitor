@@ -20,6 +20,8 @@ public partial class MainForm : Form
 
     private readonly HeaderBar _header = new();
     private readonly StatusBar _status = new();
+    private readonly StepsView _steps = new() { Dock = DockStyle.Bottom, Visible = false };
+    private readonly Timer _stepsHide = new() { Interval = 12000 };
     private readonly ConnectionList _list = new() { Dock = DockStyle.Fill };
     private readonly InputField _name = new("Nome della connessione", font: Theme.Heading) { Dock = DockStyle.Fill };
     private readonly InputField _host = new("es. 192.168.1.45 oppure pc-ufficio") { Dock = DockStyle.Fill };
@@ -79,7 +81,7 @@ public partial class MainForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) Theme.Changed -= ApplyTheme;
+        if (disposing) { Theme.Changed -= ApplyTheme; _stepsHide.Dispose(); }
         base.Dispose(disposing);
     }
 
@@ -88,8 +90,16 @@ public partial class MainForm : Form
         try { return ConnectionStore.Load(); }
         catch (Exception ex)
         {
-            ThemedDialog.Info(null, "Desktop Monitor", "Impossibile leggere le connessioni salvate:\n" + ex.Message);
-            return new ConnectionStore();
+            // il file non va perso: se ne tiene una copia e, se nemmeno quella riesce, non lo si sovrascrive
+            var store = new ConnectionStore();
+            string? bak = ConnectionStore.BackupDamaged();
+            if (bak == null && ConnectionStore.FileExists) store.SaveBlocked = true;
+            ErrorDialog.Show(null, "Connessioni non lette", ex, bak != null
+                ? $"Il file originale è stato copiato in {bak}. L'app parte con un elenco vuoto."
+                : store.SaveBlocked
+                    ? "Il salvataggio è disattivato per non sovrascrivere il file: chiudi l'app e controlla connections.json."
+                    : null);
+            return store;
         }
     }
 
@@ -104,7 +114,9 @@ public partial class MainForm : Form
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         body.Controls.Add(_sidebar, 0, 0);
         body.Controls.Add(_content, 1, 0);
+        // Dock: l'ultimo aggiunto va più all'esterno (intestazione, barra di stato, poi i passi sopra di essa)
         Controls.Add(body);
+        Controls.Add(_steps);
         Controls.Add(_status);
         Controls.Add(_header);
         _bgControls.Add(body);
@@ -114,6 +126,18 @@ public partial class MainForm : Form
             _store.Dial = pal.Key;
             Save();
             Theme.Set(pal.Key);
+        };
+
+        _steps.ActionButton.Click += (_, _) =>
+        {
+            if (_connecting) CancelConnect();
+            else _steps.Visible = false;
+        };
+        _steps.RetryButton.Click += (_, _) => { if (_lastTarget is { } t) DoConnect(t); };
+        _stepsHide.Tick += (_, _) =>
+        {
+            _stepsHide.Stop();
+            if (!_connecting && _steps.State == StepsView.Outcome.Succeeded) _steps.Visible = false;
         };
 
         BuildSidebar();
@@ -524,7 +548,7 @@ public partial class MainForm : Form
             CredentialStore.SaveGeneric(target, dlg.UserName, dlg.Password);
             _status.Show("Credenziali della VPN salvate in Gestione credenziali di Windows.", StatusBar.Kind.Ok);
         }
-        catch (Exception ex) { ThemedDialog.Info(this, "Password VPN", ex.Message); }
+        catch (Exception ex) { ErrorDialog.Show(this, "Password VPN", ex, "Impossibile salvare in Gestione credenziali di Windows."); }
         UpdateVpnHint();
     }
 
@@ -537,10 +561,27 @@ public partial class MainForm : Form
         UpdateWarning();
     }
 
+    private bool _saveErrorShown;
+
     private void Save()
     {
-        try { _store.Save(); }
-        catch (Exception ex) { _status.Show("Errore nel salvataggio: " + ex.Message, StatusBar.Kind.Warn); }
+        try
+        {
+            _store.Save();
+            _saveErrorShown = false;
+        }
+        catch (Exception ex)
+        {
+            _status.Show("Modifiche non salvate: " + ErrorInfo.Describe(ex).Message.Split('\n')[0], StatusBar.Kind.Warn);
+            // la finestra si mostra una volta sola finché il salvataggio non torna a funzionare (si salva a ogni tasto)
+            if (!_saveErrorShown)
+            {
+                _saveErrorShown = true;
+                BeginInvoke(() => ErrorDialog.Show(this, "Modifiche non salvate", ex,
+                    "Le connessioni restano modificate solo finché l'app è aperta."));
+            }
+            else ErrorLog.Write("Salvataggio delle connessioni", ex);
+        }
     }
 
     private void AddConnection(RdpConnection c)
@@ -591,10 +632,17 @@ public partial class MainForm : Form
                 $"Eliminare \"{c.Name}\"?\nIl file .rdp gestito dall'app verrà rimosso; eventuali file importati originali restano dove sono.",
                 "Elimina", danger: true)) return;
         _store.Connections.Remove(c);
-        try { if (File.Exists(c.RdpPath)) File.Delete(c.RdpPath); } catch { }
+        string? leftover = null;
+        try { if (File.Exists(c.RdpPath)) File.Delete(c.RdpPath); }
+        catch (Exception ex)
+        {
+            leftover = c.RdpPath;
+            ErrorLog.Write("Eliminazione del file .rdp", ex);
+        }
         Save();
         RefreshList();
-        _status.Show($"Connessione \"{c.Name}\" eliminata.");
+        if (leftover == null) _status.Show($"Connessione \"{c.Name}\" eliminata.");
+        else _status.Show($"Connessione \"{c.Name}\" eliminata, ma il file {leftover} non si è potuto rimuovere.", StatusBar.Kind.Warn);
     }
 
     private void ImportRdp()
@@ -609,6 +657,7 @@ public partial class MainForm : Form
 
         RdpConnection? last = null;
         int ok = 0;
+        var failed = new List<string>();
         foreach (var file in dlg.FileNames)
         {
             try
@@ -643,12 +692,16 @@ public partial class MainForm : Form
             }
             catch (Exception ex)
             {
-                ThemedDialog.Info(this, "Importazione non riuscita", $"{Path.GetFileName(file)}:\n{ex.Message}");
+                failed.Add(Path.GetFileName(file));
+                ErrorDialog.Show(this, "Importazione non riuscita", ex, "File: " + file);
             }
         }
         Save();
         RefreshList(last);
-        if (ok > 0) _status.Show($"Importate {ok} connessioni. I file originali non sono stati modificati.", StatusBar.Kind.Ok);
+        if (failed.Count > 0)
+            _status.Show($"Importate {ok} connessioni su {ok + failed.Count}: non importati {string.Join(", ", failed)}.", StatusBar.Kind.Warn);
+        else if (ok > 0)
+            _status.Show($"Importate {ok} connessioni. I file originali non sono stati modificati.", StatusBar.Kind.Ok);
     }
 
     // ------------------------------------------------------------ azioni
@@ -668,46 +721,116 @@ public partial class MainForm : Form
         }
         catch (Exception ex)
         {
-            _status.Show("Errore nel rilevamento dei monitor: " + ex.Message, StatusBar.Kind.Warn);
+            ErrorLog.Write("Rilevamento dei monitor", ex);
+            _status.Show("Monitor non rilevati: " + ErrorInfo.Describe(ex).Message.Split('\n')[0] + "  ·  premi \"Rileva\" per riprovare",
+                StatusBar.Kind.Warn);
         }
         finally { UseWaitCursor = false; }
     }
 
-    private bool _connecting;
+    private bool _connecting, _closeAfterConnect;
     private System.Threading.CancellationTokenSource? _connectCts;
+    private ConnectProgress? _activeProgress;
+    private RdpConnection? _lastTarget;
 
-    private async void DoConnect()
+    private void CancelConnect()
     {
-        // durante l'attesa della VPN il pulsante diventa "Annulla"
-        if (_connecting) { _connectCts?.Cancel(); return; }
-        if (Current is not { } c) return;
+        if (_connectCts is not { IsCancellationRequested: false } cts) return;
+        cts.Cancel();
+        _status.Show("Annullamento in corso: termino il passo attuale…", StatusBar.Kind.Busy);
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        // chiudendo a metà connessione Documenti\Default.rdp potrebbe restare modificato: si annulla e si chiude dopo
+        if (_connecting)
+        {
+            e.Cancel = true;
+            _closeAfterConnect = true;
+            CancelConnect();
+        }
+        base.OnFormClosing(e);
+    }
+
+    private void OnStepsChanged(ConnectProgress progress, StepInfo[] snap)
+    {
+        // aggiornamenti arrivati in ritardo da una connessione già conclusa: si ignorano
+        if (!ReferenceEquals(progress, _activeProgress)) return;
+        _steps.UpdateSteps(snap);
+        if (snap.FirstOrDefault(s => s.State == StepState.Running) is { } run)
+            _status.Show($"{run.Title}: {run.Detail}", StatusBar.Kind.Busy);
+    }
+
+    private async void DoConnect(RdpConnection? target = null)
+    {
+        // durante la connessione il pulsante diventa "Annulla"
+        if (_connecting) { CancelConnect(); return; }
+        if ((target ?? Current) is not { } c || !_store.Connections.Contains(c)) return;
         _connecting = true;
+        _lastTarget = c;
+        _stepsHide.Stop();
         using var cts = new System.Threading.CancellationTokenSource();
         _connectCts = cts;
+        var progress = new ConnectProgress();
+        _activeProgress = progress;
+        progress.Changed += snap =>
+        {
+            if (!IsHandleCreated || IsDisposed) return;
+            try { BeginInvoke(() => OnStepsChanged(progress, snap)); }
+            catch (InvalidOperationException) { }
+        };
         _connect.Text = "Annulla";
         _connect.Invalidate();
-        _status.Show($"Controllo della connessione a {c.Host}…", StatusBar.Kind.Busy);
-        void Progress(string msg) => BeginInvoke(() => { if (_connecting) _status.Show(msg, StatusBar.Kind.Busy); });
+        _steps.Begin(c.Name);
+        _steps.Visible = true;
+        _status.Show($"Connessione a {c.Name}…", StatusBar.Kind.Busy);
         try
         {
             var monitors = _monitors;
             string? vpnBefore = c.Vpn;
-            await Task.Run(() => Launcher.Connect(_store, c, monitors, Progress, cts.Token));
+            await Task.Run(() => Launcher.Connect(_store, c, monitors, progress, cts.Token));
             if (c.Vpn != vpnBefore && Current == c) SelectVpn(c);
-            _status.Show($"Connessione a {c.Host} avviata con Connessione Desktop remoto.", StatusBar.Kind.Ok);
+            int warnings = progress.Warnings;
+            _activeProgress = null;
+            _steps.UpdateSteps(progress.Snapshot());
+            if (warnings == 0)
+            {
+                _steps.Finish(StepsView.Outcome.Succeeded, "Connessione avviata");
+                _status.Show($"Connessione a {c.Host} avviata con Connessione Desktop remoto.", StatusBar.Kind.Ok);
+                _stepsHide.Start();
+            }
+            else
+            {
+                // con avvisi il pannello resta aperto: passando sopra ai passi si leggono i dettagli
+                var w = progress.Snapshot().First(s => s.State == StepState.Warning);
+                string first = $"{w.Title}: {w.Detail}";
+                _steps.Finish(StepsView.Outcome.Succeeded, warnings == 1 ? "Avviata con un avviso" : $"Avviata con {warnings} avvisi");
+                _status.Show($"Connessione a {c.Host} avviata  ·  {first}", StatusBar.Kind.Warn);
+            }
         }
         catch (OperationCanceledException)
         {
+            progress.Abort(cancelled: true, "annullato");
+            _activeProgress = null;
+            _steps.UpdateSteps(progress.Snapshot());
+            _steps.Finish(StepsView.Outcome.Cancelled, "Connessione annullata");
             _status.Show("Connessione annullata.", StatusBar.Kind.Warn);
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            ThemedDialog.Info(this, "Impossibile connettersi",
-                "Windows non permette di scrivere il file della connessione:\n" + ex.Message);
         }
         catch (Exception ex)
         {
-            ThemedDialog.Info(this, "Impossibile connettersi", ex.Message);
+            var step = progress.Current;
+            var info = ErrorInfo.Describe(ex);
+            string firstLine = info.Message.Split('\n')[0];
+            progress.Abort(cancelled: false, firstLine);
+            _activeProgress = null;
+            _steps.UpdateSteps(progress.Snapshot());
+            _steps.Finish(StepsView.Outcome.Failed, "Non riuscita: " + firstLine);
+            _status.Show("Connessione non riuscita: " + firstLine, StatusBar.Kind.Warn);
+            string context = step is { } st
+                ? $"Connessione \"{c.Name}\" · passo non riuscito: {ConnectProgress.TitleOf(st)}"
+                : $"Connessione \"{c.Name}\"";
+            if (_closeAfterConnect) ErrorLog.Write(context, ex);
+            else ErrorDialog.Show(this, "Impossibile connettersi", ex, context);
         }
         finally
         {
@@ -715,6 +838,7 @@ public partial class MainForm : Form
             _connectCts = null;
             _connect.Text = "Connetti";
             _connect.Invalidate();
+            if (_closeAfterConnect) BeginInvoke(Close);
         }
     }
 
@@ -740,13 +864,18 @@ public partial class MainForm : Form
                     _list.Invalidate();
                     _status.Show("Opzioni avanzate aggiornate. I monitor restano gestiti da questa app.", StatusBar.Kind.Ok);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    ErrorLog.Write("Rilettura del file .rdp dopo le opzioni avanzate", ex);
+                    _status.Show("Impossibile rileggere il file .rdp dopo le opzioni avanzate: " + ErrorInfo.Describe(ex).Message.Split('\n')[0],
+                        StatusBar.Kind.Warn);
+                }
                 p.Dispose();
             });
         }
         catch (Exception ex)
         {
-            ThemedDialog.Info(this, "Opzioni avanzate", ex.Message);
+            ErrorDialog.Show(this, "Opzioni avanzate", ex, $"Connessione \"{c.Name}\"");
         }
     }
 
@@ -760,7 +889,7 @@ public partial class MainForm : Form
         }
         catch (Exception ex)
         {
-            ThemedDialog.Info(this, "Collegamento sul desktop", "Impossibile creare il collegamento:\n" + ex.Message);
+            ErrorDialog.Show(this, "Collegamento sul desktop", ex, "Impossibile creare il collegamento sul desktop.");
         }
     }
 }

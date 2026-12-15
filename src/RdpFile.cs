@@ -169,36 +169,113 @@ public static class Launcher
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Default.rdp");
 
     /// <summary>
+    /// Controlla che la connessione si possa avviare (computer indicato, monitor rilevati e scelti).
+    /// Restituisce una descrizione breve della modalità, per l'avanzamento.
+    /// </summary>
+    public static string Validate(RdpConnection c, IReadOnlyList<MonitorInfo> monitors)
+    {
+        if (string.IsNullOrWhiteSpace(c.Host))
+            throw new ConnectException("Non è indicato il computer a cui collegarsi.",
+                "Scrivi il nome o l'indirizzo IP nel campo \"Computer\".");
+        if (c.Mode != MonitorMode.All && monitors.Count == 0)
+            throw new ConnectException("I monitor non sono ancora stati rilevati.",
+                "Attendi la fine del rilevamento (barra di stato) oppure premi \"Rileva\", poi riprova.");
+
+        var chosen = monitors.Where(m => c.Monitors.Contains(m.DeviceName, StringComparer.OrdinalIgnoreCase)).ToList();
+        switch (c.Mode)
+        {
+            case MonitorMode.All:
+                return monitors.Count > 0 ? $"tutti i monitor ({monitors.Count})" : "tutti i monitor";
+            case MonitorMode.Selected:
+                if (chosen.Count == 0)
+                    throw new ConnectException(
+                        c.Monitors.Count == 0 ? "Nessun monitor selezionato." : "Nessuno dei monitor scelti è collegato ora.",
+                        "Fai clic su almeno un monitor nella disposizione oppure scegli \"Tutti i monitor\".");
+                return chosen.Count == 1 ? "1 monitor a schermo intero" : $"{chosen.Count} monitor a schermo intero";
+            default:
+                return c.WindowFullScreen ? "un monitor a schermo intero" : $"finestra {c.WindowWidth}×{c.WindowHeight}";
+        }
+    }
+
+    /// <summary>
     /// Avvia la connessione con il client standard di Windows (mstsc.exe) senza passare da un file .rdp,
     /// così Windows non mostra l'avviso "connessione remota sconosciuta" (che compare solo aprendo file .rdp).
     /// "mstsc /v:computer" usa le impostazioni di Documenti\Default.rdp: l'app ci copia per un attimo
     /// quelle della connessione e poi rimette il file com'era.
+    /// Ogni fase viene segnalata a <paramref name="progress"/> (vedi <see cref="ConnectStep"/>); in caso di errore
+    /// l'eccezione esce lasciando "in corso" il passo che non è riuscito.
     /// </summary>
     public static void Connect(ConnectionStore store, RdpConnection c, IReadOnlyList<MonitorInfo> monitors,
-        Action<string>? progress = null, System.Threading.CancellationToken ct = default)
+        ConnectProgress? progress = null, System.Threading.CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(c.Host))
-            throw new InvalidOperationException("Indica il computer (indirizzo o nome) a cui collegarti.");
-
-        // VPN: se serve e non è attiva, la si avvia e si aspetta che il computer sia raggiungibile
-        if (c.Vpn == null)
+        var pr = progress ?? new ConnectProgress();
+        void Save()
         {
-            if (Vpn.Detect(c.Host) is { } learned)
-            {
-                c.Vpn = learned;
-                try { store.Save(); } catch { }
-            }
+            try { store.Save(); }
+            catch (Exception ex) { ErrorLog.Write("Salvataggio delle connessioni durante la connessione", ex); }
         }
-        else Vpn.EnsureConnected(c.Vpn, c.Host, progress, ct, c.VpnServer, c.VpnCertificate, cert =>
-        {
-            c.VpnCertificate = cert;
-            try { store.Save(); } catch { }
-        });
+
+        // 1. dati della connessione
+        pr.Begin(ConnectStep.Check, "Controllo di computer e monitor…");
+        pr.Done(Validate(c, monitors));
         ct.ThrowIfCancellationRequested();
-        progress?.Invoke($"Avvio della connessione a {c.Host}…");
 
+        string host = c.Host.Trim();
+        var (hostName, port) = Vpn.SplitHost(host);
+
+        // 2. rete: indirizzo del computer e scheda da cui passa il traffico
+        pr.Begin(ConnectStep.Network, $"Ricerca di {hostName}…");
+        var (ip, adapter) = Vpn.Route(host);
+        if (c.Vpn == null && adapter != null && Vpn.KnownVpn(adapter) is { } learned)
+        {
+            c.Vpn = learned;
+            Save();
+        }
+        if (ip == null)
+            pr.Warn(c.Vpn is null or Vpn.None
+                ? $"il nome {hostName} non si risolve"
+                : "nome non risolto: forse serve prima la VPN");
+        else
+            pr.Done(adapter != null ? $"{ip} tramite {adapter.Name}" : $"{ip} · nessuna rotta");
+        ct.ThrowIfCancellationRequested();
+
+        // 3. VPN: se serve e non è attiva, la si avvia e si aspetta che il computer sia raggiungibile
+        string vpn = c.Vpn ?? Vpn.None;
+        if (vpn == Vpn.None)
+            pr.Skip(ConnectStep.Vpn, c.Vpn == null ? "nessuna VPN rilevata" : "non necessaria");
+        else
+        {
+            string label = Vpn.Label(vpn);
+            pr.Begin(ConnectStep.Vpn, $"Controllo della VPN {label}…");
+            bool started = Vpn.EnsureConnected(vpn, host, pr.Detail, ct, c.VpnServer, c.VpnCertificate, cert =>
+            {
+                c.VpnCertificate = cert;
+                Save();
+            });
+            pr.Done(started ? $"{label} attivata" : $"{label} già attiva");
+        }
+        ct.ThrowIfCancellationRequested();
+
+        // 4. il computer risponde sulla porta di Desktop remoto? (se no si prova comunque: mstsc spiegherà)
+        pr.Begin(ConnectStep.Reach, $"Verifica della porta {port}…");
+        var sw = Stopwatch.StartNew();
+        if (Vpn.PortOpen(host, 3000))
+            pr.Done($"porta {port} aperta · {Math.Max(1, sw.ElapsedMilliseconds)} ms");
+        else
+            pr.Warn($"nessuna risposta sulla porta {port}: provo comunque");
+        ct.ThrowIfCancellationRequested();
+
+        // 5. file .rdp con monitor e risorse locali
+        pr.Begin(ConnectStep.Prepare, "Scrittura delle impostazioni…");
         WriteRdp(c, monitors);
+        pr.Done(Path.GetFileName(c.RdpPath) + " aggiornato");
+        ct.ThrowIfCancellationRequested();
 
+        // 6. avvio di mstsc con Default.rdp temporaneo
+        pr.Begin(ConnectStep.Launch, "Avvio di mstsc.exe…");
+        string launch;
+        bool launchWarn = false;
+        string? restoreProblem = null;
         lock (DefaultRdpLock)
         {
             string def = DefaultRdpPath;
@@ -217,35 +294,71 @@ public static class Launcher
                 if (original != null) File.SetAttributes(def, FileAttributes.Normal);
                 File.Copy(c.RdpPath, def, overwrite: true);
 
-                var p = Process.Start(new ProcessStartInfo("mstsc.exe", "/v:" + c.Host.Trim()) { UseShellExecute = true });
+                Process? p;
+                try
+                {
+                    p = Process.Start(new ProcessStartInfo("mstsc.exe", "/v:" + host) { UseShellExecute = true });
+                }
+                catch (System.ComponentModel.Win32Exception ex)
+                {
+                    throw new ConnectException("Impossibile avviare Connessione Desktop remoto (mstsc.exe): " + ex.Message,
+                        "Controlla che il client Desktop remoto di Windows sia presente e non bloccato da criteri aziendali.", ex);
+                }
+                launch = "mstsc avviato";
                 // mstsc legge Default.rdp all'avvio: si aspetta che compaia la sua finestra
                 if (p != null)
                 {
-                    var sw = Stopwatch.StartNew();
-                    while (sw.ElapsedMilliseconds < 10000)
+                    pr.Detail("Attendo la finestra di Desktop remoto…");
+                    var wait = Stopwatch.StartNew();
+                    while (wait.ElapsedMilliseconds < 10000)
                     {
                         System.Threading.Thread.Sleep(150);
                         p.Refresh();
                         if (p.HasExited || p.MainWindowHandle != IntPtr.Zero) break;
                     }
+                    if (p.HasExited && p.ExitCode != 0)
+                    {
+                        launch = $"mstsc si è chiuso subito (codice {p.ExitCode})";
+                        launchWarn = true;
+                    }
+                    else if (p.HasExited || p.MainWindowHandle != IntPtr.Zero)
+                        launch = "finestra di Desktop remoto aperta";
+                    else
+                        launch = "mstsc avviato, finestra non ancora visibile";
                     System.Threading.Thread.Sleep(1500);
                     p.Dispose();
                 }
             }
             finally
             {
-                if (File.Exists(def)) File.SetAttributes(def, FileAttributes.Normal);
-                if (original != null)
+                // Default.rdp va rimesso com'era anche se l'avvio non è riuscito; un errore qui non deve
+                // nascondere quello dell'avvio, quindi viene segnalato a parte
+                try
                 {
-                    File.WriteAllBytes(def, original);
-                    File.SetAttributes(def, attrs);
+                    if (File.Exists(def)) File.SetAttributes(def, FileAttributes.Normal);
+                    if (original != null)
+                    {
+                        File.WriteAllBytes(def, original);
+                        File.SetAttributes(def, attrs);
+                    }
+                    else if (File.Exists(def))
+                    {
+                        File.Delete(def);
+                    }
                 }
-                else if (File.Exists(def))
+                catch (Exception ex)
                 {
-                    File.Delete(def);
+                    restoreProblem = ex.Message;
+                    ErrorLog.Write("Ripristino di Documenti\\Default.rdp", ex);
                 }
             }
         }
+        if (restoreProblem != null)
+            pr.Warn("Default.rdp non ripristinato: copia in %APPDATA%\\DesktopMonitor");
+        else if (launchWarn)
+            pr.Warn(launch);
+        else
+            pr.Done(launch);
     }
 
     /// <summary>Apre la finestra standard di Windows per le opzioni avanzate del .rdp.</summary>

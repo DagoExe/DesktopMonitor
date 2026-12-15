@@ -28,6 +28,7 @@
 - [Installazione](#installazione)
 - [Guida rapida](#guida-rapida)
 - [Monitor](#monitor)
+- [Passi della connessione](#passi-della-connessione)
 - [Connessione senza avviso di sicurezza](#connessione-senza-avviso-di-sicurezza)
 - [VPN automatica](#vpn-automatica)
 - [Credenziali, cronologia e file .rdp](#credenziali-cronologia-e-file-rdp)
@@ -62,6 +63,8 @@ Problemi che risolve:
 - **Monitor per connessione**: monitor scelti a schermo intero, tutti i monitor, oppure finestra su un monitor (anche già a schermo intero).
 - **Monitor principale remoto**: con il clic destro si sceglie quale monitor è il principale nella sessione remota.
 - **Nessun avviso di sicurezza** all'apertura della connessione.
+- **Passi della connessione visibili**: verifica, rete, VPN, computer, file `.rdp` e avvio, ognuno con stato, tempo e dettagli; in caso di errore si vede dove si è fermata e si può riprovare.
+- **Errori spiegati**: cosa è successo, cosa fare e dettagli tecnici da copiare, con un registro degli errori.
 - **VPN automatica**: Zyxel SecuExtender, Tailscale e VPN di Windows, con controllo della rotta di rete.
 - **Risorse locali** salvate per ogni connessione: Appunti, Stampanti, Unità, Smart card, WebAuthn.
 - **Schede di dettaglio**: credenziali salvate, cronologia degli accessi dal registro eventi, impostazioni del file `.rdp` spiegate in italiano.
@@ -83,7 +86,7 @@ Non servono privilegi di amministratore.
 
 ## Installazione
 
-Versione attuale: **[1.0.1](https://github.com/DagoExe/DesktopMonitor/releases/tag/v1.0.1)**.
+Versione attuale: **[1.1.0](https://github.com/DagoExe/DesktopMonitor/releases/tag/v1.1.0)**.
 
 1. Scaricare `DesktopMonitor.exe` dall'ultima [release](https://github.com/DagoExe/DesktopMonitor/releases/latest).
 2. Copiarlo in una cartella a scelta, per esempio `%LOCALAPPDATA%\Programs\Desktop Monitor`.
@@ -122,6 +125,38 @@ Ogni connessione può usare una di tre modalità:
 In modalità *Finestra* l'interruttore **Schermo intero** apre la sessione già a schermo intero su quel monitor, alla sua risoluzione. Ctrl+Alt+Pausa la riporta in finestra con le dimensioni indicate.
 
 **Come vengono riconosciuti i monitor.** `mstsc` numera i monitor diversamente da Windows. L'app esegue `mstsc /l` senza mostrarne la finestra, legge l'elenco reale e lo abbina ai monitor di Windows in base alle coordinate. Siccome `mstsc /l` fa suonare a Windows l'avviso di notifica, l'elenco viene salvato insieme alla disposizione dei monitor e riletto solo quando questa cambia (monitor collegati, scollegati o spostati) oppure con il pulsante **Rileva**: negli altri avvii non si sente nulla. Se la lettura non riesce, gli ID vengono stimati dall'ordine di Windows e la barra di stato lo segnala. I monitor scelti vengono salvati con il nome del dispositivo (`\\.\DISPLAY1`, …), quindi restano corretti anche se gli ID cambiano.
+
+## Passi della connessione
+
+Premendo *Connetti* compare, sopra la barra di stato, un pannello con i passi della connessione. Ogni passo mostra lo stato, il tempo impiegato e l'ultimo messaggio; passando sopra un passo con il mouse se ne leggono la descrizione e la cronologia dei messaggi (per esempio gli stati della VPN).
+
+| Passo | Cosa fa |
+| --- | --- |
+| **Verifica** | Controlla che il computer sia indicato e che i monitor scelti siano collegati e rilevati |
+| **Rete** | Risolve il nome del computer e trova la scheda di rete da cui passa il traffico |
+| **VPN** | Se il traffico non passa dalla VPN della connessione, la avvia e aspetta che sia attiva |
+| **Computer** | Controlla che il computer risponda sulla porta di Desktop remoto (3389, o quella indicata con `computer:porta`) |
+| **File .rdp** | Scrive monitor e risorse locali nel file `.rdp` della connessione |
+| **Desktop remoto** | Avvia `mstsc`, aspetta la sua finestra e rimette a posto `Documenti\Default.rdp` |
+
+| Indicatore | Significato |
+| --- | --- |
+| Cerchio vuoto | In attesa |
+| Anello che gira | In corso |
+| ✓ | Completato |
+| Trattino | Non necessario (per esempio nessuna VPN) |
+| ! arancione | Completato con un avviso: la connessione prosegue (per esempio il computer non risponde sulla porta, ma `mstsc` prova comunque) |
+| × rosso | Non riuscito: la connessione si ferma |
+
+Durante la connessione *Connetti* diventa **Annulla** (anche nel pannello). Se un passo non riesce, il pannello resta aperto con l'errore e il pulsante **Riprova**; se va tutto bene si chiude da solo dopo qualche secondo. Chiudendo l'app a metà connessione, l'app annulla e si chiude solo dopo aver rimesso a posto `Default.rdp`.
+
+I **collegamenti sul desktop** mostrano gli stessi passi in una piccola finestra, che si chiude da sola quando la sessione è avviata.
+
+### Errori
+
+Gli errori vengono mostrati in una finestra che spiega **cosa è successo**, **cosa si può fare** e, con *Dettagli tecnici*, l'errore completo; *Copia dettagli* lo copia negli appunti, *Apri registro* apre il registro degli errori (`%APPDATA%\DesktopMonitor\errori.log`). Anche gli errori imprevisti vengono registrati e spiegati invece di chiudere l'app.
+
+Se `connections.json` non si riesce a leggere (per esempio è danneggiato), l'app ne salva una copia (`connections.danneggiato-<data>.json`) prima di partire con un elenco vuoto; se nemmeno la copia riesce, il salvataggio resta disattivato per non sovrascrivere il file.
 
 ## Connessione senza avviso di sicurezza
 
@@ -218,6 +253,7 @@ Il pulsante **Collegamento sul desktop** crea un file `.lnk` che esegue esattame
 | File `.rdp` (uno per connessione) | `%APPDATA%\DesktopMonitor\rdp\<id>.rdp` |
 | Copia di `Default.rdp` | `%APPDATA%\DesktopMonitor\Default.rdp.originale` |
 | ID dei monitor letti da `mstsc /l` | `%APPDATA%\DesktopMonitor\monitors.json` |
+| Registro degli errori | `%APPDATA%\DesktopMonitor\errori.log` (il precedente in `errori.old.log`) |
 | Password di Desktop remoto | Gestione credenziali di Windows (`TERMSRV/<computer>`) |
 | Password VPN | Gestione credenziali di Windows (`DesktopMonitor/VPN/…`) |
 
@@ -277,7 +313,10 @@ DesktopMonitor/
 └── src/
     ├── Program.cs             Avvio, AppUserModelID, opzione --connect
     ├── Connection.cs          Modello delle connessioni e salvataggio in JSON
-    ├── RdpFile.cs             Lettura/scrittura dei file .rdp e avvio di mstsc (Launcher)
+    ├── RdpFile.cs             Lettura/scrittura dei file .rdp e avvio di mstsc a passi (Launcher)
+    ├── ConnectSteps.cs        Passi della connessione e loro avanzamento (ConnectProgress)
+    ├── StepsView.cs           Pannello dei passi e finestrella dei collegamenti sul desktop
+    ├── Errors.cs              Spiegazione degli errori, finestra di errore e registro
     ├── MonitorDetector.cs     Rilevamento dei monitor e abbinamento con "mstsc /l"
     ├── MonitorLayoutControl.cs  Disegno interattivo della disposizione dei monitor
     ├── Vpn.cs                 Controllo della rotta, avvio delle VPN, automazione di SecuExtender
@@ -294,6 +333,9 @@ DesktopMonitor/
 **All'avvio si sente il suono di notifica di Windows.**
 È `mstsc /l`, usato per leggere gli ID dei monitor: Windows emette il suono quando crea la sua finestra, che resta comunque invisibile. Succede solo al primo avvio, dopo un cambio di monitor o premendo **Rileva**; negli altri avvii gli ID salvati vengono riusati.
 
+**Non è chiaro perché la connessione non parte.**
+Il pannello dei passi indica quello che non è riuscito; passandoci sopra si leggono tutti i messaggi. Nella finestra di errore *Dettagli tecnici* e *Apri registro* mostrano l'errore completo, utile da allegare a una segnalazione.
+
 **La sessione si apre sui monitor sbagliati.**
 Controllare nella barra di stato se gli ID sono stati letti da `mstsc /l`. Se sono stati stimati, premere **Rileva** per ripetere la lettura. Dopo un cambio di monitor gli ID vengono riletti da soli al successivo avvio; se l'app era già aperta, premere **Rileva** prima di connettersi.
 
@@ -307,6 +349,16 @@ Per il server scelto non c'è una password salvata: inserirla con **Password VPN
 Il certificato del server VPN è cambiato. Verificare che il cambio sia atteso, confermare a mano una volta: il nuovo certificato verrà memorizzato.
 
 ## Versioni
+
+### [1.1.0](https://github.com/DagoExe/DesktopMonitor/releases/tag/v1.1.0)
+
+- **Passi della connessione**: un pannello mostra verifica, rete, VPN, computer, file `.rdp` e avvio di Desktop remoto, ognuno con stato, durata e messaggi; *Annulla* e *Riprova* direttamente dal pannello.
+- Nuovi controlli prima di avviare `mstsc`: nome del computer, scheda di rete usata e risposta sulla porta di Desktop remoto (segnalati come avvisi, senza bloccare).
+- I collegamenti sul desktop mostrano i passi in una piccola finestra invece di connettersi senza dire nulla.
+- **Errori spiegati**: finestra con messaggio, suggerimento, dettagli tecnici copiabili e registro `errori.log`; gli errori imprevisti non chiudono più l'app.
+- Messaggi più chiari quando la VPN non si attiva, quando SecuExtender o Tailscale non sono installati, quando i monitor non sono ancora rilevati o non sono collegati.
+- `connections.json` danneggiato: ne viene salvata una copia invece di sovrascriverlo.
+- Chiudendo l'app durante una connessione, `Documenti\Default.rdp` viene sempre ripristinato.
 
 ### [1.0.1](https://github.com/DagoExe/DesktopMonitor/releases/tag/v1.0.1)
 

@@ -86,6 +86,31 @@ public class ConnectionStore
 
     public List<RdpConnection> Connections { get; set; } = new();
 
+    /// <summary>
+    /// Vero se il file delle connessioni non si è potuto leggere né copiare: in quel caso non lo si sovrascrive,
+    /// per non perdere le connessioni salvate.
+    /// </summary>
+    [JsonIgnore]
+    public bool SaveBlocked { get; set; }
+
+    public static bool FileExists => File.Exists(FilePath);
+
+    /// <summary>
+    /// Copia il file delle connessioni che non si riesce a leggere (es. JSON danneggiato) accanto all'originale,
+    /// così il primo salvataggio non lo fa sparire. Restituisce il percorso della copia, oppure null.
+    /// </summary>
+    public static string? BackupDamaged()
+    {
+        try
+        {
+            if (!File.Exists(FilePath)) return null;
+            string bak = Path.Combine(Folder, $"connections.danneggiato-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+            File.Copy(FilePath, bak, overwrite: true);
+            return bak;
+        }
+        catch { return null; }
+    }
+
     public static ConnectionStore Load()
     {
         Directory.CreateDirectory(RdpFolder);
@@ -97,6 +122,9 @@ public class ConnectionStore
 
     public void Save()
     {
+        if (SaveBlocked)
+            throw new InvalidOperationException(
+                "Salvataggio disattivato: il file delle connessioni non si è potuto leggere e non va sovrascritto. Chiudi l'app e controlla " + FilePath);
         Directory.CreateDirectory(RdpFolder);
         string tmp = FilePath + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(this, JsonOpts));

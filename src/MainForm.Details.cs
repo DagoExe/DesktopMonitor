@@ -196,7 +196,7 @@ public partial class MainForm
     {
         List<string> items;
         try { items = HostDiscovery.DescribeRemoval(fh.Host); }
-        catch (Exception ex) { ThemedDialog.Info(this, "Rimuovi da Windows", ex.Message); return; }
+        catch (Exception ex) { ErrorDialog.Show(this, "Rimuovi da Windows", ex); return; }
         if (items.Count == 0)
         {
             RefreshList();
@@ -213,7 +213,7 @@ public partial class MainForm
         }
         catch (Exception ex)
         {
-            ThemedDialog.Info(this, "Rimuovi da Windows", "Rimozione non completata:\n" + ex.Message);
+            ErrorDialog.Show(this, "Rimuovi da Windows", ex, "Rimozione non completata.");
         }
         int idx = _list.SelectedIndex;
         RefreshList();
@@ -389,7 +389,7 @@ public partial class MainForm
         }
         catch (Exception ex)
         {
-            ThemedDialog.Info(this, "Credenziali", ex.Message);
+            ErrorDialog.Show(this, "Credenziali", ex);
         }
         RefreshLogin(c);
     }
@@ -409,7 +409,7 @@ public partial class MainForm
         }
         catch (Exception ex)
         {
-            ThemedDialog.Info(this, "Credenziali", ex.Message);
+            ErrorDialog.Show(this, "Credenziali", ex);
         }
         RefreshLogin(c);
     }
