@@ -86,7 +86,7 @@ Non servono privilegi di amministratore.
 
 ## Installazione
 
-Versione attuale: **[1.1.0](https://github.com/DagoExe/DesktopMonitor/releases/tag/v1.1.0)**.
+Versione attuale: **[1.1.1](https://github.com/DagoExe/DesktopMonitor/releases/tag/v1.1.1)**.
 
 1. Scaricare `DesktopMonitor.exe` dall'ultima [release](https://github.com/DagoExe/DesktopMonitor/releases/latest).
 2. Copiarlo in una cartella a scelta, per esempio `%LOCALAPPDATA%\Programs\Desktop Monitor`.
@@ -349,6 +349,11 @@ Per il server scelto non c'è una password salvata: inserirla con **Password VPN
 Il certificato del server VPN è cambiato. Verificare che il cambio sia atteso, confermare a mano una volta: il nuovo certificato verrà memorizzato.
 
 ## Versioni
+
+### [1.1.1](https://github.com/DagoExe/DesktopMonitor/releases/tag/v1.1.1)
+
+- Con il pannello dei passi aperto i pulsanti *Connetti/Annulla*, *Opzioni avanzate* e *Collegamento sul desktop* restano sempre visibili: prima, alla dimensione predefinita della finestra, la mappa dei monitor li copriva.
+- Pannello dei passi più compatto; mentre è aperto la mappa dei monitor si restringe e la riga di aiuto sotto le modalità si nasconde.
 
 ### [1.1.0](https://github.com/DagoExe/DesktopMonitor/releases/tag/v1.1.0)
 
