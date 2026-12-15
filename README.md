@@ -100,7 +100,7 @@ Non servono privilegi di amministratore.
 | --- | --- |
 | Doppio clic / Invio | Connette la connessione selezionata |
 | Canc | Elimina la connessione selezionata, dopo conferma (in *Trovati in Windows*: rimuove le tracce da Windows) |
-| Pulsante *Rileva* | Rilegge i monitor collegati e i loro ID |
+| Pulsante *Rileva* | Rilegge i monitor collegati e i loro ID da `mstsc /l` |
 | Clic destro su un monitor | Lo imposta come principale nella sessione remota |
 | Ctrl+Alt+Pausa (nella sessione) | Passa da schermo intero a finestra e viceversa |
 
@@ -116,7 +116,7 @@ Ogni connessione può usare una di tre modalità:
 
 In modalità *Finestra* l'interruttore **Schermo intero** apre la sessione già a schermo intero su quel monitor, alla sua risoluzione. Ctrl+Alt+Pausa la riporta in finestra con le dimensioni indicate.
 
-**Come vengono riconosciuti i monitor.** `mstsc` numera i monitor diversamente da Windows. All'avvio l'app esegue `mstsc /l` (per un attimo compare la sua finestra, che si chiude da sola), legge l'elenco reale e lo abbina ai monitor di Windows in base alle coordinate. Se la lettura non riesce, gli ID vengono stimati dall'ordine di Windows e la barra di stato lo segnala. I monitor scelti vengono salvati con il nome del dispositivo (`\\.\DISPLAY1`, …), quindi restano corretti anche se gli ID cambiano.
+**Come vengono riconosciuti i monitor.** `mstsc` numera i monitor diversamente da Windows. L'app esegue `mstsc /l` senza mostrarne la finestra, legge l'elenco reale e lo abbina ai monitor di Windows in base alle coordinate. Siccome `mstsc /l` fa suonare a Windows l'avviso di notifica, l'elenco viene salvato insieme alla disposizione dei monitor e riletto solo quando questa cambia (monitor collegati, scollegati o spostati) oppure con il pulsante **Rileva**: negli altri avvii non si sente nulla. Se la lettura non riesce, gli ID vengono stimati dall'ordine di Windows e la barra di stato lo segnala. I monitor scelti vengono salvati con il nome del dispositivo (`\\.\DISPLAY1`, …), quindi restano corretti anche se gli ID cambiano.
 
 ## Connessione senza avviso di sicurezza
 
@@ -212,6 +212,7 @@ Il pulsante **Collegamento sul desktop** crea un file `.lnk` che esegue esattame
 | Connessioni e preferenze | `%APPDATA%\DesktopMonitor\connections.json` |
 | File `.rdp` (uno per connessione) | `%APPDATA%\DesktopMonitor\rdp\<id>.rdp` |
 | Copia di `Default.rdp` | `%APPDATA%\DesktopMonitor\Default.rdp.originale` |
+| ID dei monitor letti da `mstsc /l` | `%APPDATA%\DesktopMonitor\monitors.json` |
 | Password di Desktop remoto | Gestione credenziali di Windows (`TERMSRV/<computer>`) |
 | Password VPN | Gestione credenziali di Windows (`DesktopMonitor/VPN/…`) |
 
@@ -285,11 +286,11 @@ DesktopMonitor/
 
 ## Risoluzione dei problemi
 
-**All'avvio compare per un attimo la finestra di Desktop remoto.**
-È normale: è `mstsc /l`, usato per leggere gli ID dei monitor. Si chiude da sola.
+**All'avvio si sente il suono di notifica di Windows.**
+È `mstsc /l`, usato per leggere gli ID dei monitor: Windows emette il suono quando crea la sua finestra, che resta comunque invisibile. Succede solo al primo avvio, dopo un cambio di monitor o premendo **Rileva**; negli altri avvii gli ID salvati vengono riusati.
 
 **La sessione si apre sui monitor sbagliati.**
-Controllare nella barra di stato se gli ID sono stati letti da `mstsc /l`. Se sono stati stimati, premere **Rileva** per ripetere la lettura. Dopo aver collegato, scollegato o spostato monitor in Windows, premere **Rileva** prima di connettersi.
+Controllare nella barra di stato se gli ID sono stati letti da `mstsc /l`. Se sono stati stimati, premere **Rileva** per ripetere la lettura. Dopo un cambio di monitor gli ID vengono riletti da soli al successivo avvio; se l'app era già aperta, premere **Rileva** prima di connettersi.
 
 **La VPN si attiva ma l'app non si connette.**
 Se la rete di casa usa gli stessi indirizzi di quella remota e a casa esiste un dispositivo con lo stesso indirizzo del computer remoto, l'app si ferma volutamente per non aprire la sessione sul dispositivo sbagliato. La soluzione è cambiare gli indirizzi della rete di casa (per esempio dal router) in modo che non coincidano con quelli remoti.

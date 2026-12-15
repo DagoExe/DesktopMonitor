@@ -143,7 +143,7 @@ public partial class MainForm : Form
         buttons.Controls.Add(Side("Duplica", ButtonKind.Secondary, GCopy, (_, _) => Duplicate()));
         buttons.Controls.Add(Side("Elimina", ButtonKind.Danger, GDelete, (_, _) => DeleteCurrent()));
         buttons.Controls.Add(Side("Identifica", ButtonKind.Ghost, GMonitor, (_, _) => IdentifyOverlay.Show(_monitors)));
-        buttons.Controls.Add(Side("Rileva", ButtonKind.Ghost, GRefresh, async (_, _) => await DetectMonitorsAsync()));
+        buttons.Controls.Add(Side("Rileva", ButtonKind.Ghost, GRefresh, async (_, _) => await DetectMonitorsAsync(force: true)));
 
         var spacer = new Panel { Dock = DockStyle.Top, Height = 6 };
         _sidebar.Controls.Add(_list);
@@ -653,13 +653,13 @@ public partial class MainForm : Form
 
     // ------------------------------------------------------------ azioni
 
-    private async Task DetectMonitorsAsync()
+    private async Task DetectMonitorsAsync(bool force = false)
     {
-        _status.Show("Rilevamento monitor in corso: per un attimo si apre una finestra di Desktop remoto…", StatusBar.Kind.Busy);
+        _status.Show("Rilevamento monitor in corso…", StatusBar.Kind.Busy);
         UseWaitCursor = true;
         try
         {
-            var res = await Task.Run(MonitorDetector.Detect);
+            var res = await Task.Run(() => MonitorDetector.Detect(force));
             _monitors = res.Monitors;
             _layout.Monitors = _monitors;
             _status.Show($"{_monitors.Count} monitor rilevati  ·  {res.Note}", res.FromMstsc ? StatusBar.Kind.Ok : StatusBar.Kind.Warn);
