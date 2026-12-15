@@ -47,3 +47,6 @@ progetto a parte che referenzia `bin\Release\net9.0-windows\Desktop Monitor.dll`
 4. `dotnet publish` come sopra, copiare l'exe in `DesktopMonitor.exe` e creare la release con
    `gh release create vX.Y.Z DesktopMonitor.exe --title "Desktop Monitor X.Y.Z"`, note in italiano nello
    stesso formato delle precedenti (Novità, Requisiti, Aggiornamento, SmartScreen, link al confronto).
+5. **Controllare la dimensione dell'exe prima di caricarlo** (circa 630 KB). Se il publish fallisce con
+   "file in uso" (l'antivirus analizza il file appena creato) resta in `dist` solo l'apphost da ~230 KB, e i
+   publish successivi lo considerano aggiornato: pubblicare in una cartella nuova e vuota e ricontrollare.
