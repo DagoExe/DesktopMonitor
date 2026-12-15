@@ -37,6 +37,7 @@
 - [Compilazione dai sorgenti](#compilazione-dai-sorgenti)
 - [Struttura del progetto](#struttura-del-progetto)
 - [Risoluzione dei problemi](#risoluzione-dei-problemi)
+- [Versioni](#versioni)
 - [Licenza](#licenza)
 
 ---
@@ -82,9 +83,13 @@ Non servono privilegi di amministratore.
 
 ## Installazione
 
+Versione attuale: **[1.0.1](https://github.com/DagoExe/DesktopMonitor/releases/tag/v1.0.1)**.
+
 1. Scaricare `DesktopMonitor.exe` dall'ultima [release](https://github.com/DagoExe/DesktopMonitor/releases/latest).
 2. Copiarlo in una cartella a scelta, per esempio `%LOCALAPPDATA%\Programs\Desktop Monitor`.
 3. Avviarlo. Non c'è un programma di installazione e l'app non modifica il registro di sistema per funzionare.
+
+**Aggiornamento:** chiudere l'app e sostituire `DesktopMonitor.exe` con quello nuovo. Connessioni e impostazioni restano in `%APPDATA%\DesktopMonitor`, e i collegamenti sul desktop continuano a funzionare se l'eseguibile resta nella stessa cartella.
 
 > [!NOTE]
 > L'eseguibile non è firmato digitalmente: al primo avvio Windows SmartScreen può mostrare un avviso. Scegliere **Ulteriori informazioni › Esegui comunque**.
@@ -300,6 +305,17 @@ Per il server scelto non c'è una password salvata: inserirla con **Password VPN
 
 **L'avviso "This Connection is Untrusted" non viene più confermato da solo.**
 Il certificato del server VPN è cambiato. Verificare che il cambio sia atteso, confermare a mano una volta: il nuovo certificato verrà memorizzato.
+
+## Versioni
+
+### [1.0.1](https://github.com/DagoExe/DesktopMonitor/releases/tag/v1.0.1)
+
+- All'avvio non compare più per un attimo la finestra di Desktop remoto: `mstsc /l` viene letto senza mostrarla.
+- All'avvio non si sente più il suono di notifica di Windows: gli ID dei monitor vengono salvati insieme alla disposizione dei monitor e `mstsc /l` viene rieseguito solo se questa cambia o premendo **Rileva**. L'avvio è anche più rapido.
+
+### [1.0.0](https://github.com/DagoExe/DesktopMonitor/releases/tag/v1.0.0)
+
+- Prima versione.
 
 ## Licenza
 
